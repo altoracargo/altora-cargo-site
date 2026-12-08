@@ -177,7 +177,7 @@ const kindOf = c => /^ORA-/i.test(c || "") ? "general" : /^ALT-/i.test(c || "") 
 const DEST = { lat: null, lng: null };   // 예: { lat: 37.6xxxx, lng: 126.7xxxx }
 
 /* 몽골 지사 (울란바토르, 사믹 쇼핑센터). 좌표는 구글지도의 「Самик Худалдааны Төв」 위치입니다. */
-const UB = { lat: 47.9014927, lng: 106.8578713, hours: "11:00 ~ 18:00",
+const UB = { lat: 47.9014927, lng: 106.8578713, hours: "11:00 ~ 17:30",
   kr: "몽골 울란바토르 한올구 3동, 아질치드 거리 77A, 사믹 쇼핑센터",
   mn: "Хан-Уул дүүрэг, 3-р хороо, Ажилчдын гудамж 77А, Самик худалдааны төв" };
 
@@ -185,7 +185,7 @@ const UB = { lat: 47.9014927, lng: 106.8578713, hours: "11:00 ~ 18:00",
 const TXT = {
   kr: { doc: "ALTORA CARGO 화물 조회", title: "내 화물이 지금 어디에 있는지 확인하세요", sub: "화물 번호를 입력하세요.",
     subAir: "화물 번호 뒤 4자리만 입력하세요.",
-    addr: "한국 사무실", ubAddr: "몽골 지사", hours: "영업시간", closed: "토요일 휴무", ubNav: "몽골 지사 길찾기 (구글지도)", krTel: "한국 연락처", mnTel: "몽골 연락처",
+    addr: "한국 본사", ubAddr: "몽골 지사", navKr: "한국 본사 길찾기", navUb: "몽골 지사 길찾기", hours: "영업시간", closed: "토요일 휴무", ubNav: "몽골 지사 길찾기 (구글지도)", krTel: "한국 연락처", mnTel: "몽골 연락처",
     callKr: "한국 전화", callMn: "몽골 전화", chat: "메신저 문의",
     nav: "길찾기", mapN: "네이버지도", mapK: "카카오맵", mapG: "구글지도",
     subSea: "종류(일반·익스프레스·냉장·냉동)를 선택하고, 화물 번호 뒤 4자리만 입력하세요.",
@@ -196,7 +196,7 @@ const TXT = {
     air: "항공 화물", sea: "해상 화물", general: "일반", express: "익스프레스", cold: "냉장", frozen: "냉동" },
   mn: { doc: "ALTORA CARGO ачаа шалгах", title: "Таны ачаа одоо хаана байгааг шалгана уу", sub: "Ачааны дугаараа оруулна уу.",
     subAir: "Ачааны дугаарын сүүлийн 4 оронг оруулна уу.",
-    addr: "Солонгос дахь оффис", ubAddr: "Монгол дахь салбар", hours: "Ажлын цаг", closed: "Бямба гарагт амарна", ubNav: "Салбар луу зам заах (Google Maps)", krTel: "Солонгос дугаар", mnTel: "Монгол дугаар",
+    addr: "Солонгос дахь төв оффис", ubAddr: "Монгол дахь салбар", navKr: "Солонгос оффис руу зам", navUb: "Монгол салбар руу зам", hours: "Ажлын цаг", closed: "Бямба гарагт амарна", ubNav: "Салбар луу зам заах (Google Maps)", krTel: "Солонгос дугаар", mnTel: "Монгол дугаар",
     callKr: "Солонгос руу залгах", callMn: "Монгол руу залгах", chat: "Messenger-ээр асуух",
     nav: "Газрын зураг", mapN: "Naver Map", mapK: "Kakao Map", mapG: "Google Maps",
     subSea: "Төрлөө (Энгийн, Экспресс, Хөргүүр, Хөлдөөгч) сонгоод ачааны дугаарын сүүлийн 4 оронг оруулна уу.",
@@ -239,12 +239,12 @@ function applyLang(){
     `<a class="call" href="tel:+821066235055">${PH}${T("callKr")}</a>` +
     `<a class="call" href="tel:+97672010133">${PH}${T("callMn")}</a>` +
     `<a class="ms" href="https://m.me/altoracargo" target="_blank" rel="noopener noreferrer">${MS}${T("chat")}</a>` +
-    `<a class="nav" id="navbtn" href="${LANG === "mn" ? UB_DIR : MAPS.n}" target="_blank" rel="noopener noreferrer">${PIN}${T("nav")}</a>`;
+    `<a class="nav" id="navbtn" href="${MAPS.n}" target="_blank" rel="noopener noreferrer">${PIN}${T("navKr")}</a>` +
+    `<a class="nav" href="${UB_DIR}" target="_blank" rel="noopener noreferrer">${PIN}${T("navUb")}</a>`;
   const nb = $("#navbtn");
   if (nb) nb.onclick = e => {
     /* 모바일: 네이버지도 앱을 바로 열고, 앱이 없으면 웹 네이버지도로 이동 */
     if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;   // PC는 링크대로 새 탭
-    if (LANG === "mn") return;   // 몽골어 화면: 몽골 지사 구글지도 길안내 링크 그대로 사용
     e.preventDefault();
     const hasLL = DEST.lat != null && DEST.lng != null, app = "altoracargo";
     const scheme = hasLL
