@@ -86,7 +86,7 @@ footer a{color:var(--mute)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .bar input{width:auto;flex:1 1 150px}
 .wrap{overflow:auto;max-height:70vh;background:#fff;border:1px solid var(--line);border-radius:10px}
-table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;min-width:960px}
+table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;min-width:1060px}
 th,td{padding:8px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top}
 th:last-child,td:last-child{border-right:0}
 thead th{background:var(--navy);color:#fff;font-weight:500;position:sticky;top:0;z-index:2}
@@ -114,6 +114,13 @@ tbody td{vertical-align:middle}
 .chips{white-space:normal;line-height:2}
 .chips span{display:inline-block;background:#eef1f7;border:1px solid var(--line);border-radius:6px;padding:0 8px;margin:0 6px 4px 0;font-size:13px}
 .saved{color:var(--gold);font-weight:700}
+.pager{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.pager .nums{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pager .nums button{min-width:34px}
+.pager .nums button.on{background:var(--navy);color:#fff}
+.pager .gap{color:var(--mute);padding:0 2px}
+.pager .ps{margin-left:auto;font-size:13px;color:var(--mute)}
+.pager select{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px}
 .panel{background:#fff;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:16px 18px;margin-bottom:16px}.panel p{margin:4px 0 10px}
 @media(max-width:560px){form.search{flex-direction:column}.hero h1{font-size:23px}header img{height:92px;width:92px}header b{display:none}}
 </style>
@@ -158,7 +165,8 @@ const MODES = {
     ["d5_erl_depart", "얼리안 출발", "Эрээнээс гарсан"],
     ["d6_zam_arrive", "자민우드 도착", "Замын-Үүдэд ирсэн"],
     ["d7_zam_depart", "자민우드 출발", "Замын-Үүдээс гарсан"],
-    ["d8_ub_arrive", "올란바타르 도착 (세관 통관 중)", "Улаанбаатарт ирсэн (гаалийн бүрдүүлэлт хийгдэж байна)"],
+    ["d8_ub_arrive", "올란바타르 도착", "Улаанбаатарт ирсэн"],
+    ["d8b_customs_done", "통관완료", "Гаалийн бүрдүүлэлт хийгдсэн"],
     ["d9_branch_arrive", "ALTORA 지사 도착", "ALTORA салбарт ирсэн"] ] }
 };
 const SEA_RE = /^(ORA|ALT)-\d+$/i;
@@ -197,7 +205,8 @@ let LANG = "kr";
 try { LANG = localStorage.getItem("lang") === "mn" ? "mn" : "kr"; } catch (e) {}
 const T = k => TXT[LANG][k];
 let lastQ = "", CM = "air", AM = "air", ALL = [], PAGE = 0;
-const PAGE_SIZE = 50;
+let PAGE_SIZE = 10;   // 관리자 표 한 페이지에 보이는 그룹·개별 화물 수
+try { PAGE_SIZE = [10, 20, 50].includes(+localStorage.getItem("pageSize")) ? +localStorage.getItem("pageSize") : 10; } catch (e) {}
 
 function setLang(l){
   LANG = l;
@@ -392,8 +401,9 @@ async function showAdmin(){
       <input type="text" id="ng" placeholder="그룹 이름 (선택)">
       <button class="plain" id="add">한 건 추가</button>
       <span id="st" class="saved"></span></div>
+    <div class="pager" id="pgt"></div>
     <div class="wrap" id="grid"><p class="msg" style="padding:16px">불러오는 중...</p></div>
-    <div class="bar" id="pg" style="margin-top:12px"></div></main>`;
+    <div class="pager" id="pg" style="margin-top:12px"></div></main>`;
   document.querySelectorAll(".atabs button").forEach(b => b.onclick = () => { AM = b.dataset.m; PAGE = 0; showAdmin(); });
   $("#out").onclick = async () => { await sb.auth.signOut(); location.hash = ""; };
   $("#sq").oninput = () => { PAGE = 0; renderGrid(); };
@@ -449,7 +459,7 @@ async function importExcel(file, res){
 
   const alias = { cargo_no: ["화물번호", "cargono", "코드", "운송장번호"] };
   S.forEach(([k, l]) => alias[k] = [norm(l), norm(l.split(" (")[0])]);
-  if (sea) alias.d1_altora_in.push(norm("ALTORA 입고"), norm("인천 출항"));   // 예전 양식의 칸 이름도 인식
+  if (sea) { alias.d1_altora_in.push(norm("ALTORA 입고"), norm("인천 출항")); alias.d8_ub_arrive.push(norm("올란바타르 도착 (세관 통관 중)")); }   // 예전 양식의 칸 이름도 인식
   const colOf = key => Object.keys(alias).find(f => alias[f].includes(norm(key)));
   if (!Object.keys(rows[0]).some(k => colOf(k) === "cargo_no")) throw new Error("첫 줄에 '화물번호' 칸이 없습니다. 양식을 내려받아 사용하세요.");
 
@@ -547,9 +557,27 @@ function stageNow(s){
   return c < 0 ? "-" : S[c][1].split(" (")[0];
 }
 
+/* 페이지 번호 줄: « 이전 1 … 4 5 6 … 12 다음 » + 한 페이지 개수 */
+function pagerHTML(total, pages, shown){
+  const from = PAGE * PAGE_SIZE + 1, to = PAGE * PAGE_SIZE + shown;
+  let nums = [];
+  if (pages > 1) {
+    const set = new Set([0, pages - 1]);
+    for (let i = PAGE - 2; i <= PAGE + 2; i++) if (i >= 0 && i < pages) set.add(i);
+    const arr = [...set].sort((a, b) => a - b);
+    arr.forEach((p, i) => {
+      if (i && p - arr[i - 1] > 1) nums.push(`<span class="gap">…</span>`);
+      nums.push(`<button class="plain${p === PAGE ? " on" : ""}" data-p="${p}"${p === PAGE ? ' aria-current="page"' : ""}>${p + 1}</button>`);
+    });
+  }
+  return `<span class="msg" style="margin:0">전체 ${total}개 중 ${from}~${to}번째 (그룹은 1개로 셉니다)</span>` +
+    (pages > 1 ? `<span class="nums"><button class="plain" data-p="${PAGE - 1}" ${PAGE === 0 ? "disabled" : ""}>‹ 이전</button>${nums.join("")}<button class="plain" data-p="${PAGE + 1}" ${PAGE >= pages - 1 ? "disabled" : ""}>다음 ›</button></span>` : "") +
+    `<label class="ps">한 페이지에 <select data-ps>${[10, 20, 50].map(n => `<option value="${n}"${n === PAGE_SIZE ? " selected" : ""}>${n}개</option>`).join("")}</select></label>`;
+}
+
 function renderGrid(){
-  const g = $("#grid"), pg = $("#pg"), q = norm($("#sq") && $("#sq").value), S = MODES[AM].stages, sea = AM === "sea";
-  pg.innerHTML = "";
+  const g = $("#grid"), pg = $("#pg"), pgt = $("#pgt"), q = norm($("#sq") && $("#sq").value), S = MODES[AM].stages, sea = AM === "sea";
+  pg.innerHTML = ""; pgt.innerHTML = "";
   if (!ALL.length) { g.innerHTML = `<p class="msg" style="padding:16px">등록된 화물이 없습니다. 엑셀 파일을 올리거나 한 건을 추가하세요.</p>`; return; }
   const list = buildItems(q);
   if (!list.length) { g.innerHTML = `<p class="msg" style="padding:16px">검색 결과가 없습니다.</p>`; return; }
@@ -567,12 +595,22 @@ function renderGrid(){
       `<td><button class="plain" data-del="${s.id}">삭제</button></td></tr>`;
   }).join("");
   g.innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>`;
-  pg.innerHTML = `<span class="msg" style="margin:0">그룹·개별 항목 ${list.length}개 중 ${PAGE * PAGE_SIZE + 1}~${PAGE * PAGE_SIZE + show.length}번째</span>` +
-    (pages > 1 ? `<button class="plain" id="pp" ${PAGE === 0 ? "disabled" : ""}>이전</button><span>${PAGE + 1} / ${pages}</span><button class="plain" id="pn" ${PAGE >= pages - 1 ? "disabled" : ""}>다음</button>` : "");
-  if (pages > 1) {
-    $("#pp").onclick = () => { PAGE--; renderGrid(); g.scrollTop = 0; };
-    $("#pn").onclick = () => { PAGE++; renderGrid(); g.scrollTop = 0; };
-  }
+  pgt.innerHTML = pg.innerHTML = pagerHTML(list.length, pages, show.length);
+  [pgt, pg].forEach(el => {
+    el.onclick = e => {
+      const b = e.target.closest("button[data-p]");
+      if (!b || b.disabled) return;
+      PAGE = +b.dataset.p; renderGrid(); g.scrollTop = 0;
+      if (el === pg) pgt.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+    el.onchange = e => {
+      if (!e.target.matches("select[data-ps]")) return;
+      const first = PAGE * PAGE_SIZE;
+      PAGE_SIZE = +e.target.value;
+      try { localStorage.setItem("pageSize", PAGE_SIZE); } catch (err) {}
+      PAGE = Math.floor(first / PAGE_SIZE); renderGrid(); g.scrollTop = 0;
+    };
+  });
   g.onchange = async e => {
     const i = e.target;
     if (!i.dataset.k) return;
