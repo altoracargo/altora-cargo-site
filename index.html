@@ -238,9 +238,7 @@ function applyLang(){
   if (qk) qk.innerHTML =
     `<a class="call" href="tel:+821066235055">${PH}${T("callKr")}</a>` +
     `<a class="call" href="tel:+97672010133">${PH}${T("callMn")}</a>` +
-    `<a class="ms" href="https://m.me/altoracargo" target="_blank" rel="noopener noreferrer">${MS}${T("chat")}</a>` +
-    `<a class="nav" id="navbtn" href="${MAPS.n}" target="_blank" rel="noopener noreferrer">${PIN}${T("navKr")}</a>` +
-    `<a class="nav" href="${UB_DIR}" target="_blank" rel="noopener noreferrer">${PIN}${T("navUb")}</a>`;
+    `<a class="ms" href="https://m.me/altoracargo" target="_blank" rel="noopener noreferrer">${MS}${T("chat")}</a>`;   // 길찾기는 아래 연락처 칸에 있음
   const nb = $("#navbtn");
   if (nb) nb.onclick = e => {
     /* 모바일: 네이버지도 앱을 바로 열고, 앱이 없으면 웹 네이버지도로 이동 */
