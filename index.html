@@ -595,7 +595,10 @@ function renderGrid(){
   pg.innerHTML = ""; pgt.innerHTML = "";
   const kt = $("#ktabs");
   if (kt) {
-    const cnt = k => ALL.filter(r => !k || rowKind(r) === k).length;
+    /* 건수: 그룹은 1건, 그룹 없는 화물은 1건씩 (코드 수가 아님) */
+    const cnt = k => { const gs = new Set(); let n = 0;
+      ALL.forEach(r => { if (k && rowKind(r) !== k) return; if (r.group_name) gs.add(r.group_name); else n++; });
+      return gs.size + n; };
     kt.innerHTML = [["", "전체"], ...Object.entries(KIND_KR)].map(([k, n]) => `<button type="button" data-ak="${k}" class="${k === AK ? "on" : ""}">${n}<small>${cnt(k)}</small></button>`).join("");
     kt.onclick = e => {
       const b = e.target.closest("button[data-ak]"); if (!b) return;
