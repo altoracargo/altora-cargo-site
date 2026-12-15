@@ -75,6 +75,10 @@ ol.steps .d{display:block;font-weight:400;font-size:14px}
 .atabs{margin:0 0 14px}
 .atabs button{background:#e8ecf4;color:var(--ink);border:1px solid var(--line)}
 .atabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.ktabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.ktabs button{background:#fff;color:var(--ink);border:1px solid var(--line);padding:6px 14px}
+.ktabs button.on{background:var(--gold,#B8902A);color:#fff;border-color:var(--gold,#B8902A)}
+.ktabs small{opacity:.75;margin-left:4px}
 .badge{display:inline-block;background:var(--gold-l);color:var(--navy);border-radius:6px;padding:2px 10px;font-size:14px;margin-left:10px;vertical-align:middle}
 footer{text-align:center;color:var(--mute);font-size:13px;padding-bottom:30px}
 footer a{color:var(--mute)}
@@ -210,6 +214,7 @@ let LANG = "kr";
 try { LANG = localStorage.getItem("lang") === "mn" ? "mn" : "kr"; } catch (e) {}
 const T = k => TXT[LANG][k];
 let lastQ = "", CM = "air", AM = "air", ALL = [], PAGE = 0;
+let AK = "";   // 관리자 해상 화물 종류 필터 ("" = 전체)
 let PAGE_SIZE = 10;   // 관리자 표 한 페이지에 보이는 그룹·개별 화물 수
 try { PAGE_SIZE = [10, 20, 50].includes(+localStorage.getItem("pageSize")) ? +localStorage.getItem("pageSize") : 10; } catch (e) {}
 
@@ -396,13 +401,14 @@ async function showAdmin(){
       <b>${MODES[AM].file} 화물: 엑셀로 한꺼번에 올리기</b>
       <p class="msg"><b>엑셀 파일 이름이 그룹 이름</b>이 됩니다 (예: <b>10-08.xlsx</b> → <b>10-08</b> 그룹). 첫 줄에 <b>화물번호</b>를 쓰고 아래로 화물번호를 입력하세요. 날짜는 올린 뒤 아래 표에서 <b>그룹별로 한 번만</b> 지정하면 그룹 안 모든 화물에 적용됩니다. (엑셀에 단계 날짜 칸이 있어도 되며, 2026-10-09 형식) 이미 있는 화물번호는 새 그룹으로 옮겨집니다.${sea ? " 해상 화물번호는 <b>ORA-0000</b>(일반) 또는 <b>ALT-0000</b>(익스프레스) 형식입니다." : ""}</p>
       ${sea ? `<div class="bar"><b style="color:var(--navy)">화물 종류</b>
-        <select id="kd"><option value="">자동 (ORA→일반, ALT→익스프레스)</option>${Object.entries(KIND_KR).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+        <select id="kd"><option value="">자동 (ORA→일반, ALT→익스프레스)</option>${Object.entries(KIND_KR).map(([v, n]) => `<option value="${v}"${v === AK ? " selected" : ""}>${n}</option>`).join("")}</select>
         <span class="msg" style="margin:0">엑셀을 올리거나 한 건을 추가할 때 이 종류로 저장됩니다. 고객은 같은 종류에서만 조회됩니다.</span></div>` : ""}
       <div class="bar"><button class="plain" id="tpl">엑셀 양식 내려받기</button>
         <button id="up">엑셀 파일 올리기</button>
         <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
       <div id="res" class="msg"></div>
     </div>
+    ${sea ? `<div class="ktabs" id="ktabs"></div>` : ""}
     <div class="bar">
       <input type="text" id="sq" placeholder="화물 번호 검색">
       <input type="text" id="nc" placeholder="${sea ? "ORA-0000 또는 ALT-0000 (한 건 추가)" : "화물 번호 (한 건 추가)"}">
@@ -533,7 +539,8 @@ function buildItems(q){
       g.rows.push(s); g.max = i;
     } else items.push({ type: "r", row: s, max: i });
   });
-  return items.filter(it => !q || (it.type === "g"
+  const kOk = it => !(AM === "sea" && AK) || (it.type === "g" ? it.rows.some(r => rowKind(r) === AK) : rowKind(it.row) === AK);
+  return items.filter(kOk).filter(it => !q || (it.type === "g"
       ? norm(it.name).includes(q) || it.rows.some(r => norm(r.cargo_no).includes(q))
       : norm(it.row.cargo_no).includes(q))).sort((a, b) => b.max - a.max);
 }
@@ -586,6 +593,17 @@ function pagerHTML(total, pages, shown){
 function renderGrid(){
   const g = $("#grid"), pg = $("#pg"), pgt = $("#pgt"), q = norm($("#sq") && $("#sq").value), S = MODES[AM].stages, sea = AM === "sea";
   pg.innerHTML = ""; pgt.innerHTML = "";
+  const kt = $("#ktabs");
+  if (kt) {
+    const cnt = k => ALL.filter(r => !k || rowKind(r) === k).length;
+    kt.innerHTML = [["", "전체"], ...Object.entries(KIND_KR)].map(([k, n]) => `<button type="button" data-ak="${k}" class="${k === AK ? "on" : ""}">${n}<small>${cnt(k)}</small></button>`).join("");
+    kt.onclick = e => {
+      const b = e.target.closest("button[data-ak]"); if (!b) return;
+      AK = b.dataset.ak; PAGE = 0;
+      if ($("#kd")) $("#kd").value = AK;
+      renderGrid();
+    };
+  }
   if (!ALL.length) { g.innerHTML = `<p class="msg" style="padding:16px">등록된 화물이 없습니다. 엑셀 파일을 올리거나 한 건을 추가하세요.</p>`; return; }
   const list = buildItems(q);
   if (!list.length) { g.innerHTML = `<p class="msg" style="padding:16px">검색 결과가 없습니다.</p>`; return; }
